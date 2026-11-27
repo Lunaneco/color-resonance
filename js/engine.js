@@ -309,7 +309,7 @@ const Engine = (() => {
   }
 
   // ---------- 文字送り ----------
-  function speedMs() { try { const n = +(localStorage.getItem('cr_speed') ?? 32); return [0, 14, 32, 55].includes(n) ? n : 32; } catch (e) { return 32; } }
+  function speedMs() { try { const n = +(localStorage.getItem('cr_speed') ?? GameStudio.value('textDelay',32)); return Number.isFinite(n) && n >= 0 && n <= 80 ? n : 32; } catch (e) { return 32; } }
   function typeText(text) {
     textEl.innerHTML = '';
     nextMark.classList.remove('show');
@@ -521,7 +521,7 @@ const Engine = (() => {
       if (my !== token) return;
       const l = lines[idx];
       if (l.t !== 'cmd' || l.name === 'board' || l.name === 'choice') save();
-      const r = await runLine(l);
+      const r = await runLine(GameStudio.storyLine(chapter,idx,l));
       if (r === 'stop' || my !== token) return;
     }
     running = false;
@@ -705,5 +705,22 @@ const Engine = (() => {
   addEventListener('blur', () => { skip = false; updateBtns(); });
   addEventListener('wheel', e => { if (e.deltaY < -30 && !Board.running && running && !Panel.isOpen() && $('#title').style.display === 'none') showLog(); });
 
-  return { play, cont, load, unlocked, resetStage, toast, setBg, clearLog() { log.length = 0; }, get chapter() { return chapter; }, stop() { abandon(); updateBtns(); } };
+  function rehearse(key, at) {
+    if (!GameStudio.preview || !Object.hasOwn(SCRIPT,key)) return;
+    chapter=key; lines=parse(SCRIPT[key]);
+    if (!lines[at] || lines[at].t==='cmd') return;
+    // Rebuild visual state up to this line without running battles, choices or rewards.
+    for (const l of lines.slice(0,at)) {
+      if (l.t!=='cmd') continue;
+      const [what,variant]=l.arg.split(' ');
+      if(l.name==='bg') setBg(what,variant);
+      if(l.name==='show') show(what,variant);
+      if(l.name==='hide') hide(what);
+      if(l.name==='aura') setAura(what);
+      if(l.name==='cg') cg(what);
+      if(l.name==='fx') FX.set(l.arg);
+    }
+    run(at);
+  }
+  return { rehearse, play, cont, load, unlocked, resetStage, toast, setBg, clearLog() { log.length = 0; }, get chapter() { return chapter; }, stop() { abandon(); updateBtns(); } };
 })();

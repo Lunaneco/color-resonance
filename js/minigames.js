@@ -250,7 +250,7 @@ const Minigames = (() => {
           if (session !== s || run !== token) return;
           Panel.body().querySelectorAll('.mg-pad').forEach(pad => pad.classList.remove('sounding'));
           pulseTimer = setTimeout(step, 250);
-        }, 700);
+        }, typeof GameStudio === 'undefined' ? 700 : GameStudio.value('echoMs',700));
       }; step();
     };
     body.querySelector('[data-listen]').onclick = watch;
@@ -420,7 +420,7 @@ const Minigames = (() => {
     let score, description;
     if (s.id === 'lantern') {
       const [rows, cols] = games.lantern.sizes[s.difficulty], minimum = bits(solve(rows, cols, s.initial) || 0);
-      score = Math.max(0, 100 - Math.max(0, s.moves - minimum) * 3 - s.hints * 8);
+      score = Math.max(0, 100 - Math.max(0, s.moves - minimum) * 3 - s.hints * GameStudio.value('hintCost',8));
       description = `${s.moves}手 / 目安の最短 ${minimum}手・ヒント${s.hints}回`;
     } else if (s.id === 'echo') {
       score = Math.max(0, 100 - s.mistakes * 12 - s.aids * 6);
@@ -446,5 +446,5 @@ const Minigames = (() => {
     else if (session.id === 'echo' && /^[1-4]$/.test(event.key) && !event.repeat) { event.preventDefault(); answer(+event.key - 1); }
     else if (session.id === 'voyage' && /^[1-3]$/.test(event.key) && !event.repeat) { event.preventDefault(); session.camp ? camp(['repair', 'wind', 'treasure'][+event.key - 1]) : sail(+event.key - 1); }
   });
-  return { open, close() { if (Panel.body().querySelector('.mg-shell')) Panel.close(); }, games, tiers, grade, crossMask, solve, createLantern, createEcho, record };
+  return { open, start, close() { if (Panel.body().querySelector('.mg-shell')) Panel.close(); }, games, tiers, grade, crossMask, solve, createLantern, createEcho, record };
 })();

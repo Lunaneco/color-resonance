@@ -92,6 +92,14 @@ const GameArt = (() => {
   function draw(c, id, cel, x, y, height, maxWidth, opt = {}) {
     const a = assets.get(id), e = cache.get(id);
     if (!e?.image || !a || cel == null) return false;
+    const replace = GameStudio.image(id);
+    if (replace) {
+      const scale = Math.min(height / replace.naturalHeight, maxWidth / replace.naturalWidth);
+      const width = replace.naturalWidth * scale, h = replace.naturalHeight * scale;
+      c.save(); c.translate(x,y); if(opt.flip)c.scale(-1,1);
+      if(opt.tone!=null)c.filter=['saturate(.18) brightness(.65)','saturate(.59) brightness(.82)','none'][opt.tone] || 'none';
+      c.drawImage(replace,-width/2,opt.center?-h/2:-h,width,h);c.restore();return true;
+    }
     const b = e.bounds, [w, h] = a.grid.cellSize;
     const scale = Math.min(height / b.height, maxWidth / b.width);
     const ax = (b.left + b.right) / 2, ay = opt.center ? (b.top + b.bottom) / 2 : b.bottom;

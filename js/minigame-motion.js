@@ -36,12 +36,13 @@ const MinigameMotion = (() => {
     const timer = setTimeout(() => {
       timers.delete(timer);
       if (epoch === token && active?.isConnected) fn();
-    }, delay);
+    }, delay / (GameStudio.value('miniTempo',100)/100));
     timers.add(timer);
   }
   function animate(node, frames, duration = 420, delay = 0, remove = false) {
     if (!node || reduced()) return;
-    const animation = node.animate(frames, { duration, delay, easing: 'cubic-bezier(.22,.7,.22,1)', fill: 'both' });
+    const tempo = GameStudio.value('miniTempo',100)/100;
+    const animation = node.animate(frames, { duration:duration/tempo, delay:delay/tempo, easing: 'cubic-bezier(.22,.7,.22,1)', fill: 'both' });
     animations.add(animation);
     animation.finished.then(() => {
       animations.delete(animation); animation.cancel();

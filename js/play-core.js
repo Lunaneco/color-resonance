@@ -6,6 +6,7 @@ const PlayCore = (() => {
   const integer = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
   const seed = () => Math.floor(Math.random() * 4294967295) + 1;
   function random(s) { s.rng = (Math.imul(s.rng, 1664525) + 1013904223) >>> 0; return s.rng / 4294967296; }
+  const tuning = (key, fallback) => typeof GameStudio === 'undefined' ? fallback : GameStudio.value(key,fallback);
   function createVoyage(difficulty, rng = seed()) {
     const rule = voyageRules[difficulty], s = { id: 'voyage', difficulty, rng: rng >>> 0, map: [], step: 0, lane: 1, hp: rule.hp, charge: 2, points: 0, combo: 0, bestCombo: 0, hits: 0, stars: 0, camp: false };
     for (let i = 0; i < rule.length; i++) {
@@ -35,7 +36,7 @@ const PlayCore = (() => {
         else { const damage = mode === 'dash' ? 2 : 1; s.hp = Math.max(0, s.hp - damage); s.hits++; log.push(`岩礁！ 船体−${damage}`); }
       } else if (tile === 'star') {
         s.combo++; s.stars++; s.bestCombo = Math.max(s.bestCombo, s.combo);
-        const points = (12 + Math.min(8, s.combo) * 2) * (mode === 'dash' ? 2 : 1); s.points += points;
+        const points = (tuning('starPoints',12) + Math.min(8, s.combo) * 2) * (mode === 'dash' ? 2 : 1); s.points += points;
         log.push(`星の宝 +${points}${s.combo > 1 ? ` / ${s.combo}連続` : ''}`);
       } else {
         if (tile === 'water') s.combo = 0;
@@ -149,7 +150,7 @@ const PlayCore = (() => {
     const result = settle(s, first, keep);
     return { valid: true, ...result, won: s.power >= crystalRules[s.difficulty].target, lost: s.movesLeft === 0 && s.power < crystalRules[s.difficulty].target };
   }
-  function crystalScore(s) { return Math.min(100, 50 + s.movesLeft * 2 + Math.min(5, s.maxChain) * 7 + Math.min(3, s.novaMade) * 3); }
+  function crystalScore(s) { return Math.min(100, 50 + s.movesLeft * 2 + Math.min(5, s.maxChain) * 7 + Math.min(3, s.novaMade) * tuning('novaPoints',3)); }
   // Save imports receive strict game-specific checks, not trusted arbitrary session objects.
   function restore(a) {
     if (!a || !['gentle', 'normal', 'hard'].includes(a.difficulty)) return null;

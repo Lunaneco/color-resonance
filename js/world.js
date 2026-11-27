@@ -668,5 +668,5 @@ const World = (() => {
   });
   addEventListener('resize', fitPanel);
   new ResizeObserver(fitPanel).observe(topEl);
-  return { open, close, get isOpen() { return isOpen; }, refresh() { if (isOpen) { reload(); updateTop(); drawNodes(); } } };
+  return { open, close, redrawMap() { if(isOpen){drawSvg();drawNodes();placeAria(current,false);} }, get isOpen() { return isOpen; }, refresh() { if (isOpen) { reload(); updateTop(); drawNodes(); } } };
 })();

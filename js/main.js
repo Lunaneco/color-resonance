@@ -88,10 +88,10 @@ const Main = (() => {
     summary.textContent = complete && Board.party.postgame.started ? `王国復興 ${Board.party.postgame.progress}/8 · ${Board.party.postgame.finished ? '新しい結末のあとも、地図から旅の続きを。' : '地図の「王国復興」から二人の旅へ。'}` : complete ? '物語を読み終えました。地図の「王国復興」から次の旅へ。' : chapter ? `${chapter.act} · ${chapter.title}${saved.map ? ' ｜ 地図から再開' : ' ｜ 物語の続き'}` : '色を取り戻す物語と、床を染めるタクティクス';
   }
   let entered = false;
-  function enter() {
+  async function enter() {
     if (entered) return; entered = true;
-    Board.reloadParty();
-    Audio2.resume(); gate.classList.add('hide');
+    Audio2.resume(); await GameStudio.ready; Board.reloadParty();
+    gate.classList.add('hide');
     setTimeout(() => gate.remove(), preferences.reduceMotion ? 30 : 1000);
     const ch = location.hash.match(/ch=(\w+)/), bd = location.hash.match(/board=(\w+)/);
     if (ch && SCRIPT[ch[1]] && (!ch[1].startsWith('restore') || Restoration.canBegin(ch[1]))) { title.style.display = 'none'; Engine.play(ch[1]); }

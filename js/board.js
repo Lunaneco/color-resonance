@@ -585,7 +585,7 @@ const Board = (() => {
       }
       FLOOR_AURAS[key] = im;
     }
-    g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = RAINBOW_FLOOR_ALPHA * amount;
+    g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = (GameStudio.value('floorOpacity', RAINBOW_FLOOR_ALPHA * 100) / 100) * amount;
     g.drawImage(im, x - tw / 2, y - th / 2, tw, th); g.restore();
   }
 
@@ -1048,7 +1048,8 @@ const Board = (() => {
     const facingId = u.kind === 'aria' ? 'aria_d' + dir : null;
     const artId = facingId && GameArt.available(facingId) && GameArt.animation(facingId, action) ? facingId : baseId;
     const flip = artId.startsWith('aria_d') ? false : artId === 'gran' ? dir === 0 || dir === 1 : dir === 2 || dir === 3;
-    const height = tw * u.hgt, width = tw * (artId === 'gran' ? (u.guardian?1.6:1.25) : artId==='vard'?1.3:.98);
+    const spriteScale = GameStudio.value('unitScale',100) / 100;
+    const height = tw * u.hgt * spriteScale, width = tw * spriteScale * (artId === 'gran' ? (u.guardian?1.6:1.25) : artId==='vard'?1.3:.98);
     g.save();
     const artOptions={flip,...(u.guardian && u.kind !== 'chrome'?{tone:u.guardianPhase}:(artId===u.kind||u.soldier) && u.variant?{tint:u.variant.tint}:{})};
     const pose = spritePose(artId, action, elapsed);
@@ -1556,7 +1557,7 @@ const Board = (() => {
       else action = GameArt.animation(motion, 'attack') ? 'attack' : 'idle';
     }
     const token = ++cutinToken;
-    cutinEl.innerHTML = `<div class="ci-dim"></div><div class="ci-band"></div><div class="ci-face" style="background-image:url('assets/generated/frames/${face}/000.png')"></div><div class="ci-art"><canvas class="ci-generated" width="384" height="480" aria-label="${look.name}"></canvas></div><div class="ci-text"><div class="ci-sub">${look.sub}</div><div class="ci-name">${look.name}</div></div>`;
+    cutinEl.innerHTML = `<div class="ci-dim"></div><div class="ci-band"></div><div class="ci-face" style="background-image:url('${GameStudio.picture(face) || 'assets/generated/frames/'+face+'/000.png'}')"></div><div class="ci-art"><canvas class="ci-generated" width="384" height="480" aria-label="${look.name}"></canvas></div><div class="ci-text"><div class="ci-sub">${look.sub}</div><div class="ci-name">${look.name}</div></div>`;
     cutinEl.style.setProperty('--c', look.color);
     cutinEl.style.setProperty('--rgb', look.rgb);
     cutinEl.dataset.form = look.form;
@@ -3952,6 +3953,8 @@ const Board = (() => {
     // パレット王は精霊として仲間にならない。どの戦場の精霊一覧からも外す。
     conf = { ...conf, spirits:[...new Set([...baseSpirits.filter(id=>id!=='king'&&(!['vard','mari'].includes(id)||joined.includes(id))),...extra])] };
     const key = conf.hardOnly ? 'hard' : Progression.normalize(conf.difficulty || Progression.selected(party, conf.id));
+    const tuning = GameStudio.stage(conf.id);
+    if (tuning.sp != null) conf.spStart = tuning.sp;
     baseCfg = { ...conf, difficulty: key }; onDone = done;
     const my = sess;
     const learnedSpirits = Progression.skills.filter(s => party.aria.skills.includes(s.id)).map(s => s.spirit);
@@ -3968,6 +3971,8 @@ const Board = (() => {
     region = typeof Regions !== 'undefined' ? Regions.of(cfg) : null; drained = 0;
     guardianHistory = [];
     screen.classList.toggle('guardian-battle',!!(cfg.guardian || cfg.finale));
+    const hpPercent = GameStudio.stage(cfg.id).hp;
+    if (hpPercent != null) cfg.enemyBoost.hp *= hpPercent / 100;
     cols = cfg.cols; rows = cfg.rows;
     viewRotation = 0; viewQ = 0; viewAnim = null; showCompass(); defeatedSpirits.clear(); renoirUsed = false;
     $id('boardView').setAttribute('aria-label', '戦闘マップの視点 · 表示角度0度');
