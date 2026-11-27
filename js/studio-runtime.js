@@ -74,6 +74,14 @@ const GameStudio = (() => {
     return {...l,t:l.t==='center'?'center':edit.speaker?'say':'narr',who:edit.speaker,text:escape(edit.text)};
   }
   const stage = id => patch.stages?.[id] || {};
+  function mapPlan(generate,id) {
+    if(!preview) return generate();
+    // Compare the same terrain roll and starting positions when switching editions.
+    let seed=5381;for(const ch of id)seed=(Math.imul(seed,33)^ch.charCodeAt(0))>>>0;
+    const random=Math.random;
+    try{Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);return generate();}
+    finally{Math.random=random;}
+  }
   let ready = Promise.resolve();
   function boot() {
     if (preview || (!mirror && location.hostname !== 'lunaneco.github.io')) return;
@@ -83,5 +91,5 @@ const GameStudio = (() => {
       .then(r=>{if(!r.ok) throw Error(); return r.json();})
       .then(out=>{if(out.schema===1){apply(out.patch);try{localStorage.setItem(key,JSON.stringify(out));}catch{}}}).catch(()=>{});
   }
-  return {preview,boot,apply,value,stage,storyLine,picture,image,get ready(){return ready;}};
+  return {preview,boot,apply,mapPlan,value,stage,storyLine,picture,image,get ready(){return ready;}};
 })();

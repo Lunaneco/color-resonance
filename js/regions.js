@@ -30,7 +30,7 @@ const Regions = (() => {
       names: { shade: '借り物の影', thorn: '彩りの棘', lead: '飾り鎧の殻', membrane: '塗りの膜' },
     },
     veil: {
-      name: '透明の国', color: '#cfd8ff', trait: 'mist', kinds: ['shade', 'lead', 'membrane'],
+      name: 'クリスタリア', color: '#cfd8ff', trait: 'mist', kinds: ['shade', 'lead', 'membrane'],
       tint: { key: 'veil', hue: -60, sat: 0.55, glow: 0.3, rgb: [190, 205, 240] },
       names: { shade: '霞の影', thorn: '氷花の棘', lead: '曇り硝子の殻', membrane: '白磁の膜' },
     },
@@ -52,6 +52,25 @@ const Regions = (() => {
     spire: { id: 'siphon', name: '吸彩', desc: '味方が虹でない吸彩で手番を終えると共鳴を1失う。虹に戻すと、共鳴が1戻る' },
     veil: { id: 'mist', name: '霞床', desc: '虹でない霞床から攻撃すると外れやすい。背後からは届く' },
   };
+  // Base footprints in columns × rows. Major encounters get one extra approach lane.
+  const FIELDS = {
+    sea:    { cols:11, rows:8,  name:'潮の渡し場', desc:'横長の浅瀬を抜ける。中央を横切る潮目では流される向きを読む。' },
+    hill:   { cols:10, rows:9,  name:'果樹の段丘', desc:'丘の中央に広い段がある。燠のそばを先に浄化すると延焼が止まる。' },
+    forest: { cols:9,  rows:10, name:'木陰の小径', desc:'木立のあいだを曲がる小径。蔦の切れ目を通って奥へ進む。' },
+    canyon: { cols:8,  rows:12, name:'峡谷の回廊', desc:'細長い谷底と両岸の段丘。金膜を足場にして一撃を受け止める。' },
+    spire:  { cols:9,  rows:11, name:'尖塔の交差廊', desc:'回廊が中央で交わる。吸彩の床を虹に返すと共鳴の補給地点になる。' },
+    veil:   { cols:11, rows:10, name:'結晶の飛び石', desc:'浅瀬の上の硝子の足場を渡る。霞の切れ間から背後を狙う。' },
+  };
+  function landform(region,r,c,rows,cols) {
+    const x=c/(cols-1),y=r/(rows-1),mid=Math.floor(cols/2);
+    if(region==='sea' && Math.abs(y-.48-.12*Math.sin(x*Math.PI*2))<.1) return ['sea_shallow',0];
+    if(region==='hill' && Math.abs(y-.45)<.19 && x>.14 && x<.87) return ['land_step',1];
+    if(region==='forest' && Math.abs(c-mid-Math.round(Math.sin(y*Math.PI*2)*1.5))<=1) return ['land_flat',0];
+    if(region==='canyon') return Math.abs(c-mid)<=1?['land_flat',0]:Math.abs(c-mid)===2?['land_step',1]:['land_high',2];
+    if(region==='spire' && (c===mid || r===Math.floor(rows/2))) return ['land_step',1];
+    if(region==='veil' && r%4===2) return c%4===1?['land_step',1]:['sea_shallow',0];
+    return null;
+  }
   // 同じ国でも、戦場の並びで床の形を変える。序章の近くと端は空け、入り江の足場を塞がない。
   function gimmickLayout(region, id, rows, cols) {
     const g = GIMMICKS[region];
@@ -75,7 +94,7 @@ const Regions = (() => {
         for (let r = 1; r < rows - 1; r++) add(r, Math.min(cols - 2, midC + 1), 2);
       }
     } else if (g.id === 'vine') {
-      if (pat === 0) for (let c = 1; c < cols - 1; c++) if (c !== midC && c !== midC - 1) add(midR, c);
+      if (pat === 0) { for (let c = 1; c < cols - 1; c++) if (c !== midC && c !== midC - 1) add(midR, c); }
       else if (pat === 1) {
         for (let c = 1; c < cols - 1; c++) if (c < midC - 1 || c > midC + 1) add(midR, c);
         for (let r = 1; r < rows - 1; r++) if (Math.abs(r - midR) > 1) add(r, Math.max(1, midC - 2));
@@ -94,6 +113,9 @@ const Regions = (() => {
         for (let r = 1; r < rows - 1; r++) if (r !== midR) add(r, midC);
       }
       if (pat >= 2) for (let c = 2; c < cols - 2; c += 3) add(Math.max(1, midR - 2), c);
+    } else if (g.id === 'mist') {
+      // Ribbons of mist separated by clear stepping stones.
+      for (let r=2;r<rows-1;r+=3) for(let c=1;c<cols-1;c++) if((c+r+pat)%4<2)add(r,c);
     } else {
       const seeds = [
         [[2, 2], [2, cols - 3], [midR, midC]],
@@ -176,8 +198,16 @@ const Regions = (() => {
   };
   // 登録済みの戦場へ雰囲気を反映する（読み込み時に一度だけ）
   function decorate() {
-    const registries = [BOARDS, FREE_STAGES, SIDE_QUESTS, RESTORATION_STAGES].filter(r => typeof r === 'object' && r);
+    const registries = [BOARDS, FREE_STAGES, SIDE_QUESTS, RESTORATION_STAGES, ...(typeof GUARDIAN_STAGES==='undefined'?[]:[GUARDIAN_STAGES])].filter(r => typeof r === 'object' && r);
     for (const reg of registries) for (const conf of Object.values(reg)) {
+      const field=FIELDS[of(conf)];
+      if(field && !conf.regionalField){
+        conf.regionalField=true;
+        if(!conf.layout && !conf.tutorial && !conf.introStage){
+          const extra=conf.hardOnly?2:conf.guardian||conf.finale?1:0;
+          conf.cols=field.cols+extra; conf.rows=field.rows+(conf.hardOnly?1:0);
+        }
+      }
       const a = atmosOf[conf.id];
       if (!a || conf.atmosphereSet) continue;
       conf.atmosphereSet = true;
@@ -187,5 +217,5 @@ const Regions = (() => {
     }
   }
   decorate();
-  return { REGIONS, TRAITS, GIMMICKS, ATMOS, STAGES, of, variant, decorate, regionOf, atmosOf, gimmickLayout };
+  return { FIELDS,landform,REGIONS, TRAITS, GIMMICKS, ATMOS, STAGES, of, variant, decorate, regionOf, atmosOf, gimmickLayout };
 })();

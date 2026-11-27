@@ -271,6 +271,10 @@ const Board = (() => {
     }
     let obs = Math.round(cells.length * M.obsAmt);
     while (obs-- > 0) pickOf(cells).t = pickOf(M.obstacles);
+    if(cfg.regionalField && !cfg.tutorial && M.hills>0) for(const cell of cells){
+      const shape=Regions.landform(region,cell.r,cell.c,rows,cols);
+      if(shape) [cell.t,cell.h]=shape;
+    }
   }
   function flood(start) {
     const seen = new Set([start]), q = [start];
@@ -363,9 +367,15 @@ const Board = (() => {
     const spec = Regions.GIMMICKS[region];
     if (!spec) return;
     const avoid = new Set(areaCells(plan.aria, 2).map(c => idx(c.r, c.c)));
-    for (const t of Regions.gimmickLayout(region, cfg.id, rows, cols)) {
+    const reachable=flood(plan.aria);
+    const density=GameStudio.stage(cfg.id).density ?? 2;
+    if(density===0)return;
+    const pattern=Regions.gimmickLayout(region, cfg.id, rows, cols);
+    const candidates=pattern.filter((_,i)=>density>1 || i%2===0);
+    if(density===3) for(const t of pattern) candidates.push({...t,r:t.r-1});
+    for (const t of candidates) {
       const c = cellAt(t.r, t.c);
-      if (!c || !c.walk || avoid.has(idx(c.r, c.c)) || c.gimmick) continue;
+      if (!c || !reachable.has(c) || avoid.has(idx(c.r, c.c)) || c.gimmick || c.camp || c.cover || c.beacon || c.decree || unitAt(c)) continue;
       c.gimmick = { id: spec.id, dir: t.dir || 0, cracked: false };
     }
   }
@@ -2322,11 +2332,37 @@ const Board = (() => {
     else if (cfg.finale && stage === 1 && turn >= rescueTurn + 4) { await realize(); return; }
     await playerPhase();
   })()); }
+  async function floorTurn(side) {
+    for(const u of live().filter(unit=>unit.side===side)){
+      const c=cellOf(u),g=c.gimmick;
+      if(!g || g.id!=='vine' || gimmickQuiet(c)) u.vineCell=null;
+      if(!g || gimmickQuiet(c)) continue;
+      if(g.id==='current'){
+        const [dr,dc]=DIRS[g.dir];
+        await pushFrom({r:u.r-dr,c:u.c-dc},u);
+      }else if(g.id==='vine' && u.vineCell!==c){
+        u.vineCell=c;u.root=Math.max(1,u.root||0);
+        if(side==='ally')u.hazardRootUntil=turn+1;
+        const p=unitXY(u);floatText(p.x,p.y-tw,'蔦が足に絡んだ','sys');
+      }else if(g.id==='siphon' && side==='ally'){
+        const gain=c.floor==='rainbow'?1:-1;
+        sp=Math.min(spCap(),Math.max(0,sp+gain));
+        const p=unitXY(u);floatText(p.x,p.y-tw,gain>0?'共鳴 +1':'共鳴 −1','sys');
+      }
+    }
+    if(side==='ally' && region==='hill') for(const c of cells){
+      if(c.gimmick?.id==='ember' && !gimmickQuiet(c)){
+        const target=nb4(c).find(n=>n.walk && n.floor==='neutral');if(target)paint(target,'dull');
+      }
+    }
+    refreshHud();
+  }
   async function enemyPhase() {
     const my = sess;
     phase = 'enemy';
     await showBanner('enemy', 'ENEMY PHASE', ENC() ? '遣い兵の手番' : cfg.inverted ? '白い膜の手番' : '穢れの手番');
     if (my !== sess || over) return;
+    await floorTurn('ally');
     await reinforce();
     await campReinforce();
     if (TAC()) {
@@ -2351,6 +2387,7 @@ const Board = (() => {
       await wait(140);
     }
     unfocus();
+    if(my===sess && !over) await floorTurn('enemy');
   }
   function distField(e, allies) {
     const f = new Map(), q = [];
@@ -3920,6 +3957,7 @@ const Board = (() => {
     const chromeOk = cfg.postgame || cfg.companion || (typeof Restoration !== 'undefined' && Restoration.joined && Restoration.joined());
     const takers = ['アリア', 'ノアール', ...(chromeOk ? ['クロム'] : [])].join('・');
     Panel.open('戦い方', `
+      ${region&&cfg.regionalField?`<h4>${Regions.REGIONS[region].name} · ${cols}列 × ${rows}行</h4><p>${cfg.layout?'旗と本陣を結ぶ陣地戦。':cfg.tutorial?'岸辺で心剣の使い方を覚える。':Regions.FIELDS[region].desc} ${gimmickCaption()}</p>`:''}
       <h4>目的</h4>盤のどこかにいる<b>穢れの影</b>を、すべて心剣で切り分けてください。アリアが倒れると、やり直しになります。${chromeOk ? '復興編はクロムも毎ターン操作でき、二人のどちらかが倒れると再挑戦です。' : ''}
       <h4>動かし方</h4>味方に触れると、<b>光る床</b>が歩ける場所。床に触れると移動し、そのあとメニューが開きます。<br>動かずに行動したいときは、本人にもう一度触れるか「その場で行動」。届く敵に直接触れても攻撃できます。<br><b>待機は4方向から向きを選んで確定</b>。Esc／戻るで取り消しても行動は消費せず、移動も戻せます。方向キーで選び、Enterで確定できます。<br>右クリック／Esc／「選び直す」：戻る　E：ターン終了　A：攻撃　W：待機の向き選び
       <h4>マップの回転</h4>ファイナルファンタジータクティクスと同じく、視点は<b>90度ずつ、4方向</b>に回ります。<b>↶／↷</b>ボタン（キーボードは<b>Q：左、R：右、0：初期の視点</b>）か、盤を<b>横へはらう</b>と、盤が滑らかに回ります。ボタンの間の菱形は、いまの向きです（黄色い印が、元の「奥」の角）。短いタップは、今までどおり床や人を選びます。回転は移動や行動を使わず、位置・射程・正面／背後の判定はそのままです。移動や攻撃の演出中は回転できません。
@@ -3955,6 +3993,7 @@ const Board = (() => {
     const key = conf.hardOnly ? 'hard' : Progression.normalize(conf.difficulty || Progression.selected(party, conf.id));
     const tuning = GameStudio.stage(conf.id);
     if (tuning.sp != null) conf.spStart = tuning.sp;
+    if (!conf.layout) { conf.rows=tuning.rows??conf.rows;conf.cols=tuning.cols??conf.cols; }
     baseCfg = { ...conf, difficulty: key }; onDone = done;
     const my = sess;
     const learnedSpirits = Progression.skills.filter(s => party.aria.skills.includes(s.id)).map(s => s.spirit);
@@ -3984,7 +4023,7 @@ const Board = (() => {
     saveParty();
     stage = cfg.finale ? 0 : 1; rescueTurn = 0; awakened = 0;
     uid = 1;
-    const plan = genMap();
+    const plan = GameStudio.mapPlan(genMap,cfg.id);
     initFloors(plan);
     units = [makeUnit('aria', 'ally', party.aria.lv, plan.aria)];
     // 加入フラグだけで出す。終章の絶望は、ノアールが夜空になる場面なので出さない。
@@ -4016,6 +4055,7 @@ const Board = (() => {
     });
     if (cfg.encounter) placeEncounter(plan);
     setupTactics(plan.aria);
+    if(cfg.regionalField) placeGimmicks(plan);
     makeDecor();
     orderCells();
     turn = 0; phase = 'player'; busy = true; over = false; paused = false;
